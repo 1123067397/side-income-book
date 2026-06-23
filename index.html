@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<!-- 移动端强制适配核心 -->
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>副业收支记账本</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+:root{
+    --primary:#0066cc;
+    --success:#009944;
+    --danger:#dd3333;
+    --light:#f6f8fa;
+    --gray:#666;
+    --border:#e2e8f0;
+}
+*{margin:0;padding:0;box-sizing:border-box;font-family:system-ui,-apple-system,Microsoft YaHei}
+body{background:#f5f7fa;padding:12px 8px;min-height:100vh}
+.container{max-width:1400px;margin:0 auto;background:#fff;border-radius:12px;padding:16px;box-shadow:0 2px 12px #0000000c}
+h1{text-align:center;color:#111;margin-bottom:16px;font-size:22px}
+.tabs{display:flex;border-bottom:1px solid var(--border);margin-bottom:16px;gap:4px}
+.tab-btn{border:none;background:transparent;padding:10px 14px;font-size:15px;color:var(--gray);cursor:pointer;border-bottom:3px solid transparent}
+.tab-btn.active{color:var(--primary);border-bottom-color:var(--primary);font-weight:600}
+.tab-content{display:none}
+.tab-content.active{display:block}
+/* 统计卡片 响应式网格 */
+.card-wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:16px}
+.stat-card{background:linear-gradient(135deg,var(--primary),#0052aa);color:#fff;border-radius:10px;padding:14px}
+.stat-card p{font-size:13px;opacity:0.9}
+.stat-card h3{font-size:20px;margin-top:6px}
+.btn-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.btn{padding:9px 16px;border:none;border-radius:8px;color:#fff;font-size:14px;cursor:pointer}
+.btn-import{background:var(--success)}
+.btn-export{background:var(--primary)}
+.btn-del{background:var(--danger;padding:5px 10px;font-size:12px)}
+.form-box{background:var(--light);border-radius:10px;padding:14px;margin-bottom:16px;border:1px solid var(--border)}
+.form-box h3{margin-bottom:12px;font-size:16px;color:#222}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
+.form-item label{display:block;font-size:13px;margin-bottom:4px;color:#333}
+.form-item input,.form-item select{width:100%;padding:9px;border:1px solid var(--border);border-radius:6px;font-size:14px}
+.submit{width:100%;background:var(--primary)}
+.table-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:10px}
+table{width:100%;border-collapse:collapse;min-width:720px}
+thead tr{background:var(--primary);color:#fff}
+th,td{padding:10px 12px;text-align:left;font-size:14px;border-bottom:1px solid var(--border)}
+tbody tr:nth-child(even){background:var(--light)}
+.empty{text-align:center;color:#999;padding:40px 0}
+input[type="file"]{display:none}
+/* 手机适配 */
+@media(max-width:768px){
+    h1{font-size:19px}
+    .card-wrap{grid-template-columns:repeat(2,1fr)}
+    .form-grid{grid-template-columns:1fr}
+    th,td{padding:8px 6px;font-size:13px}
+}
+</style>
+</head>
+<body>
+<div class="container">
+    <h1>副业收支记账本</h1>
+    <div class="tabs">
+        <button class="tab-btn active" data-tab="detail">明细记账</button>
+        <button class="tab-btn" data-tab="sum">项目汇总</button>
+    </div>
+
+    <!-- 明细页面 -->
+    <div class="tab-content active" id="detail">
+        <div class="card-wrap">
+            <div class="stat-card"><p>总投入</p><h3 id="allIn">¥0.00</h3></div>
+            <div class="stat-card"><p>总收益</p><h3 id="allOut">¥0.00</h3></div>
+            <div class="stat-card"><p>总盈亏</p><h3 id="profit">¥0.00</h3></div>
+            <div class="stat-card"><p>盈利比例</p><h3 id="rate">0.00%</h3></div>
+            <div class="stat-card"><p>日均盈亏</p><h3 id="avgDay">¥0.00</h3></div>
+            <div class="stat-card"><p>今日盈亏</p><h3 id="today">¥0.00</h3></div>
+        </div>
+
+        <div class="btn-row">
+            <button class="btn btn-import" id="importBtn">导入Excel</button>
+            <button class="btn btn-export" id="exportBtn">导出Excel备份</button>
+            <input type="file" id="fileInput" accept=".xlsx,.xls">
+        </div>
+
+        <div class="form-box">
+            <h3>新增收支记录</h3>
+            <form id="addForm">
+                <div class="form-grid">
+                    <div class="form-item">
+                        <label>日期</label>
+                        <input type="date" id="date" required>
+                    </div>
+                    <div class="form-item">
+                        <label>项目名称</label>
+                        <input type="text" id="proj" placeholder="快手项目/桃源客栈" required>
+                    </div>
+                    <div class="form-item">
+                        <label>收益(元)</label>
+                        <input type="number" step="0.01" min="0" id="inc" value="0">
+                    </div>
+                    <div class="form-item">
+                        <label>投入(元)</label>
+                        <input type="number" step="0.01" min="0" id="exp" value="0">
+                    </div>
+                    <div class="form-item">
+                        <label>项目类型</label>
+                        <select id="type">
+                            <option value="投资">投资</option>
+                            <option value="零撸">零撸</option>
+                            <option value="其他">其他</option>
+                        </select>
+                    </div>
+                    <div class="form-item">
+                        <label>备注</label>
+                        <input type="text" id="remark" placeholder="上车费/包赔">
+                    </div>
+                </div>
+                <button class="btn submit" type="submit">保存本条记录</button>
+            </form>
+        </div>
+
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>日期</th>
+                        <th>项目</th>
+                        <th>收益</th>
+                        <th>投入</th>
+                        <th>类型</th>
+                        <th>备注</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody id="tableBody">
+                    <tr><td colspan="7" class="empty">暂无收支记录</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- 项目汇总页面 -->
+    <div class="tab-content" id="sum">
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>项目名称</th>
+                        <th>累计投入</th>
+                        <th>累计收益</th>
+                        <th>项目盈亏</th>
+                        <th>项目盈利率</th>
+                    </tr>
+                </thead>
+                <tbody id="sumBody">
+                    <tr><td colspan="5" class="empty">添加记录后自动汇总</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+const STORAGE_KEY = "side_hustle_record";
+let records = [];
+// 初始化
+window.onload = ()=>{
+    loadData();
+    bindTab();
+    bindForm();
+    bindIo();
+    renderAll();
+    // 默认今天日期
+    document.getElementById("date").valueAsDate = new Date();
+}
+// 标签切换
+function bindTab(){
+    const btns = document.querySelectorAll(".tab-btn");
+    btns.forEach(btn=>{
+        btn.onclick = ()=>{
+            btns.forEach(b=>b.classList.remove("active"));
+            btn.classList.add("active");
+            const target = btn.dataset.tab;
+            document.querySelectorAll(".tab-content").forEach(c=>c.classList.remove("active"));
+            document.getElementById(target).classList.add("active");
+        }
+    })
+}
+// 本地存储读写
+function saveData(){
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+}
+function loadData(){
+    const str = localStorage.getItem(STORAGE_KEY);
+    if(str) records = JSON.parse(str);
+}
+// 新增表单提交
+function bindForm(){
+    const form = document.getElementById("addForm");
+    form.onsubmit = e=>{
+        e.preventDefault();
+        const item = {
+            date: document.getElementById("date").value,
+            proj: document.getElementById("proj").value.trim(),
+            inc: Number(document.getElementById("inc").value)||0,
+            exp: Number(document.getElementById("exp").value)||0,
+            type: document.getElementById("type").value,
+            remark: document.getElementById("remark").value.trim()
+        }
+        records.push(item);
+        saveData();
+        renderAll();
+        form.reset();
+        document.getElementById("date").valueAsDate = new Date();
+        alert("记录保存成功");
+    }
+}
+// 删除单条
+window.del = idx=>{
+    if(!confirm("确定删除该记录？")) return;
+    records.splice(idx,1);
+    saveData();
+    renderAll();
+}
+// 渲染明细表格
+function renderTable(){
+    const tb = document.getElementById("tableBody");
+    if(!records.length){
+        tb.innerHTML = '<tr><td colspan="7" class="empty">暂无收支记录</td>';
+        return;
+    }
+    let html = "";
+    records.forEach((r,i)=>{
+        html += `<tr>
+        <td>${r.date}</td>
+        <td>${r.proj}</td>
+        <td>¥${r.inc.toFixed(2)}</td>
+        <td>¥${r.exp.toFixed(2)}</td>
+        <td>${r.type}</td>
+        <td>${r.remark||"-"}</td>
+        <td><button class="btn-del" onclick="del(${i})">删除</button></td>
+        </tr>`
+    })
+    tb.innerHTML = html;
+}
+// 渲染顶部统计卡片
+function renderStat(){
+    let totalIn = 0, totalOut = 0;
+    records.forEach(r=>{
+        totalIn += r.exp;
+        totalOut += r.inc;
+    })
+    const profit = totalOut - totalIn;
+    const rate = totalIn===0 ? 0 : ((totalOut/totalIn -1)*100);
+    // 日均
+    let avg = 0;
+    if(records.length>0){
+        const dates = records.map(d=>new Date(d.date).getTime());
+        const min = Math.min(...dates);
+        const max = Math.max(...dates);
+        const days = Math.ceil((max-min)/(1000*60*60*24)) +1;
+        avg = days>0 ? profit/days : 0;
+    }
+    // 今日盈亏
+    const today = new Date().toISOString().split("T")[0];
+    let todayProfit = 0;
+    records.filter(r=>r.date===today).forEach(r=>{
+        todayProfit += r.inc - r.exp;
+    })
+    // 赋值
+    document.getElementById("allIn").innerText = `¥${totalIn.toFixed(2)}`;
+    document.getElementById("allOut").innerText = `¥${totalOut.toFixed(2)}`;
+    document.getElementById("profit").innerText = `¥${profit.toFixed(2)}`;
+    document.getElementById("rate").innerText = `${rate.toFixed(2)}%`;
+    document.getElementById("avgDay").innerText = `¥${avg.toFixed(2)}`;
+    document.getElementById("today").innerText = `¥${todayProfit.toFixed(2)}`;
+}
+// 项目汇总渲染
+function renderSum(){
+    const map = {};
+    records.forEach(r=>{
+        if(!map[r.proj]) map[r.proj] = {in:0,out:0};
+        map[r.proj].in += r.exp;
+        map[r.proj].out += r.inc;
+    })
+    const tb = document.getElementById("sumBody");
+    if(Object.keys(map).length===0){
+        tb.innerHTML = '<tr><td colspan="5" class="empty">添加记录后自动汇总</td>';
+        return;
+    }
+    let html = "";
+    Object.keys(map).forEach(name=>{
+        const d = map[name];
+        const p = d.out - d.in;
+        const r = d.in===0 ? 0 : ((d.out/d.in -1)*100);
+        html += `<tr>
+        <td>${name}</td>
+        <td>¥${d.in.toFixed(2)}</td>
+        <td>¥${d.out.toFixed(2)}</td>
+        <td>¥${p.toFixed(2)}</td>
+        <td>${r.toFixed(2)}%</td>
+        </tr>`
+    })
+    tb.innerHTML = html;
+}
+// 全部刷新
+function renderAll(){
+    renderTable();
+    renderStat();
+    renderSum();
+}
+// Excel导入导出
+function bindIo(){
+    const file = document.getElementById("fileInput");
+    document.getElementById("importBtn").onclick = ()=>file.click();
+    // 导入
+    file.onchange = e=>{
+        const f = e.target.files[0];
+        if(!f) return;
+        const reader = new FileReader();
+        reader.onload = ev=>{
+            const buf = new Uint8Array(ev.target.result);
+            const wb = XLSX.read(buf,{type:"array"});
+            const sheet = wb.Sheets[wb.SheetNames[0]];
+            const json = XLSX.utils.sheet_to_json(sheet);
+            const addList = [];
+            json.forEach((row,idx)=>{
+                if(idx<7) return;
+                const date = row["__EMPTY_1"] || row["日期"];
+                const proj = row["__EMPTY_2"] || row["项目名称"];
+                const inc = Number(row["__EMPTY_3"] || row["收益"])||0;
+                const exp = Number(row["__EMPTY_4"] || row["投入"])||0;
+                const type = row["__EMPTY_5"] || row["项目类型"] || "投资";
+                const remark = row["__EMPTY_6"] || row["备注"] || "";
+                if(!date || !proj) return;
+                let dStr = "";
+                if(date instanceof Date) dStr = date.toISOString().split("T")[0];
+                else{
+                    const t = new Date(date);
+                    if(!isNaN(t.getTime())) dStr = t.toISOString().split("T")[0];
+                    else dStr = String(date);
+                }
+                addList.push({date:dStr,proj:String(proj).trim(),inc,exp,type:String(type).trim(),remark:String(remark).trim()})
+            })
+            records = [...records,...addList];
+            saveData();
+            renderAll();
+            alert(`成功导入${addList.length}条记录`);
+            file.value = "";
+        }
+        reader.readAsArrayBuffer(f);
+    }
+    // 导出
+    document.getElementById("exportBtn").onclick = ()=>{
+        const arr = records.map(r=>({
+            日期:r.date,项目名称:r.proj,收益:r.inc,投入:r.exp,项目类型:r.type,备注:r.remark
+        }))
+        const sheet = XLSX.utils.json_to_sheet(arr);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb,sheet,"副业明细");
+        XLSX.writeFile(wb,"副业收支明细.xlsx");
+    }
+}
+</script>
+</body>
+</html>
